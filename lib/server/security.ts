@@ -2,6 +2,8 @@ import "server-only";
 import { getRuntimeEnv } from "../../db";
 import { sha256 } from "./crypto";
 import { externalRequestOrigin } from "./request-origin";
+import { DatabaseNotReadyError } from "../../db/readiness";
+import { reportFailure } from "../../db/diagnostics";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code = "REQUEST_FAILED") {
@@ -10,10 +12,13 @@ export class ApiError extends Error {
 }
 
 export function jsonError(error: unknown): Response {
+  if (error instanceof DatabaseNotReadyError) {
+    return Response.json({ error: error.message, code: error.code }, { status: 503, headers: noStoreHeaders({ "Retry-After": "5" }) });
+  }
   if (error instanceof ApiError) {
     return Response.json({ error: error.message, code: error.code }, { status: error.status });
   }
-  console.error("ARGUS request failed", error);
+  reportFailure("request", error);
   return Response.json({ error: "Something went wrong. Please try again.", code: "INTERNAL_ERROR" }, { status: 500 });
 }
 

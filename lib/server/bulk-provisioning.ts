@@ -1,6 +1,6 @@
 import "server-only";
 
-import { ensureSchema, getDb } from "../../db";
+import { assertDatabaseReady, getDb } from "../../db";
 import {
   buildProvisioningPlan,
   bulkProvisioningRosterSchema,
@@ -40,7 +40,7 @@ function maskKeyId(value: string) {
 }
 
 async function loadProvisioningState() {
-  await ensureSchema();
+  await assertDatabaseReady();
   const [keys, accounts, root] = await Promise.all([
     getDb().prepare("SELECT id, key_id, label FROM api_keys WHERE status = 'active' ORDER BY label")
       .all<{ id: string; key_id: string; label: string }>(),

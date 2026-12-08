@@ -1,6 +1,7 @@
 import "server-only";
 import packageJson from "../../package.json";
-import { ensureSchema, getDb, getRuntimeEnv } from "../../db";
+import { getRuntimeEnv } from "../../db";
+import { probeDatabase, type DatabaseReadiness } from "../../db/readiness";
 
 export const ARGUS_VERSION = packageJson.version;
 
@@ -15,22 +16,16 @@ export type HealthSnapshot = {
   checks: {
     application: "operational";
     database: "connected" | "unavailable";
+    schema: DatabaseReadiness["schema"];
+    permissions: DatabaseReadiness["permissions"];
     usageSource: "openai" | "demo" | "not-configured";
   };
 };
 
 export async function getHealthSnapshot(): Promise<HealthSnapshot> {
   const startedAt = Date.now();
-  let database: HealthSnapshot["checks"]["database"] = "unavailable";
-  try {
-    await ensureSchema();
-    await getDb().prepare("SELECT 1 AS ok").first<{ ok: number }>();
-    database = "connected";
-  } catch {
-    console.error("ARGUS health database check failed.");
-  }
-
   const env = getRuntimeEnv();
+  const readiness = await probeDatabase(env.DATABASE_URL);
   const usageSource = env.ARGUS_DEMO_MODE === "true"
     ? "demo"
     : env.OPENAI_ADMIN_KEY ? "openai" : "not-configured";
@@ -41,13 +36,13 @@ export async function getHealthSnapshot(): Promise<HealthSnapshot> {
   const revision = (process.env.RAILWAY_GIT_COMMIT_SHA ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 8) || null;
 
   return {
-    status: database === "connected" ? "operational" : "degraded",
+    status: readiness.ready ? "operational" : "degraded",
     version: ARGUS_VERSION,
     checkedAt: new Date().toISOString(),
     responseTimeMs: Date.now() - startedAt,
     environment,
     deployment,
     revision,
-    checks: { application: "operational", database, usageSource },
+    checks: { application: "operational", database: readiness.connection, schema: readiness.schema, permissions: readiness.permissions, usageSource },
   };
 }

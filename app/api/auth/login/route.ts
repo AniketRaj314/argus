@@ -1,4 +1,4 @@
-import { ensureSchema, getDb, type AccountRow } from "../../../../db";
+import { assertDatabaseReady, getDb, type AccountRow } from "../../../../db";
 import { assertLoginAllowed, audit, createSession, recordLoginFailure, recordLoginSuccess } from "../../../../lib/server/auth";
 import { passwordPeppers, verifyLoginPassword } from "../../../../lib/server/passwords";
 import { ApiError, assertJsonRequest, assertSameOrigin, jsonError, noStoreHeaders, normalizeEmail, sessionCookie } from "../../../../lib/server/security";
@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     assertJsonRequest(request);
     const parsed = loginSchema.safeParse(await request.json());
     if (!parsed.success) throw new ApiError(400, "Enter a valid email and password.", "VALIDATION_ERROR");
-    await ensureSchema();
+    await assertDatabaseReady();
     const email = normalizeEmail(parsed.data.email);
     const limiter = await assertLoginAllowed(email, request);
     const account = await getDb().prepare("SELECT * FROM accounts WHERE email = ? AND deleted_at IS NULL").bind(email).first<AccountRow>();

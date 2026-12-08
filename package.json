@@ -1,6 +1,6 @@
 {
   "name": "argus-api-usage-intelligence",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
@@ -14,6 +14,10 @@
     "check": "npm run typecheck && npm run lint && npm test",
     "lint": "eslint . --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
+    "db:check": "dotenv -e .dev.vars -- node --import tsx scripts/database.ts check",
+    "db:status": "node --import tsx scripts/database.ts status",
+    "db:migrate": "node --import tsx scripts/database.ts migrate",
+    "db:adopt-existing": "node --import tsx scripts/database.ts adopt-existing",
     "pepper:status": "dotenv -e .dev.vars -- node --import tsx scripts/pepper-status.ts",
     "mcp": "dotenv -e .dev.vars -- node --conditions=react-server --import tsx scripts/argus-mcp.ts"
   },

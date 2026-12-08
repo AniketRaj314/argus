@@ -2,6 +2,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { bulkProvisioningEntrySchema } from "../lib/bulk-provisioning";
+import { DatabaseNotReadyError } from "../db/readiness";
+import { reportFailure } from "../db/diagnostics";
 import {
   applyBulkProvisioning,
   BulkProvisioningError,
@@ -11,7 +13,7 @@ import {
 } from "../lib/server/bulk-provisioning";
 
 const server = new McpServer(
-  { name: "argus-admin", version: "1.3.0" },
+  { name: "argus-admin", version: "1.3.1" },
   {
     instructions: "For bulk onboarding, sync OpenAI keys first, list the current context, prepare a bulk plan, show the full preview, and obtain explicit user confirmation before applying it. Never request a password in tool input: apply reads the shared temporary password from ARGUS_BULK_DEFAULT_PASSWORD. Never infer email addresses, limits, or ambiguous key matches.",
   },
@@ -58,8 +60,10 @@ function textResult<T extends Record<string, unknown>>(message: string, data: T)
 }
 
 function toolError(error: unknown) {
-  const message = error instanceof Error ? error.message : "ARGUS could not complete the operation.";
-  const code = error instanceof BulkProvisioningError ? error.code : "INTERNAL_ERROR";
+  const known = error instanceof BulkProvisioningError || error instanceof DatabaseNotReadyError;
+  const message = known ? error.message : "ARGUS could not complete the operation.";
+  const code = known ? error.code : "INTERNAL_ERROR";
+  if (!known) reportFailure("mcp", error);
   return {
     isError: true,
     content: [{ type: "text" as const, text: `${code}: ${message}` }],

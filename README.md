@@ -57,7 +57,7 @@ Requirements: Node.js 22.13 or newer.
 
    For live data, set `ARGUS_DEMO_MODE=false` and add an organization Admin key as `OPENAI_ADMIN_KEY`. Create the key from the OpenAI organization admin settings. Do not use a project API key.
 
-4. Start ARGUS:
+4. Follow [Database operations](docs/database-operations.md) to migrate a fresh database with a separate migration login and grant the runtime permissions. Existing installations must check migration history before running migrations. Then start ARGUS:
 
    ```bash
    npm run dev
@@ -74,7 +74,8 @@ Account credit limits are one-time monitoring allocations denominated in USD and
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | Production | Server-only pooled PostgreSQL connection string. |
-| `DATABASE_URL_UNPOOLED` | Migrations | Server-only direct PostgreSQL connection string for migration and administration tools. The running app does not read it. |
+| `DATABASE_URL_UNPOOLED` | Optional | Direct connection for the restricted runtime role. Not a migration credential; the running app does not read it. |
+| `ARGUS_MIGRATION_DATABASE_URL` | Operator commands only | Separate direct migration login. Never configure it on web/MCP processes or in `.dev.vars`. |
 | `ARGUS_APP_ORIGIN` | Production | Canonical browser-facing origin, such as `https://argus.example.com`. Required when deployed behind a reverse proxy. |
 | `OPENAI_ADMIN_KEY` | For live data | Server-only organization Admin key used for Usage and Costs requests. |
 | `ARGUS_SETUP_TOKEN` | First run | One-time value required to create the first root account. |
@@ -157,7 +158,7 @@ See [SECURITY.md](./SECURITY.md) for the deployment checklist and trust boundari
 
 ## Database and migrations
 
-The local server initializes missing tables safely for development. Checked-in Drizzle migrations live under `drizzle/` for managed deployments.
+The web server, health checks and local MCP never initialize schema. Checked-in Drizzle migrations live under `drizzle/`. See [Database operations](docs/database-operations.md) for fresh installation, legacy history adoption, least-privilege roles, explicit migrations and Serverless verification.
 
 After changing `db/schema.ts`:
 
@@ -165,7 +166,7 @@ After changing `db/schema.ts`:
 npm run db:generate
 ```
 
-Review the generated SQL before deployment.
+Review the generated SQL, then run `npm run db:status` and `npm run db:migrate` with the separate migration credential before deploying code that needs it. Use `npm run db:check` for a read-only runtime readiness check. These steps are never automatic on requests or cold starts.
 
 ## Deploying
 
@@ -175,9 +176,9 @@ ARGUS is a standard Next.js application and uses the same build on Vercel and Ra
 
 1. Create a Neon project and open **Connect**.
 2. Enable **Pooled connection** and copy the `postgresql://...-pooler...` URL to the server-only `DATABASE_URL`.
-3. Disable pooling and copy the direct URL to `DATABASE_URL_UNPOOLED` for migrations. Never give either value a `NEXT_PUBLIC_` prefix.
+3. An optional direct URL for the same restricted role belongs in `DATABASE_URL_UNPOOLED`. For migrations, create a separately authorized migration login and supply its direct URL only to operator commands as `ARGUS_MIGRATION_DATABASE_URL`. Never give any database variable a `NEXT_PUBLIC_` prefix.
 
-The application creates missing tables safely on first server request. The checked-in migration can also be applied through your normal migration workflow before the first deployment.
+Apply reviewed migrations and grant runtime access before the first deployment. For an existing runtime-initialized database, follow the adoption workflow instead of replaying historical migrations or backfills.
 
 ### Vercel
 
@@ -197,13 +198,13 @@ npm run lint
 npm test
 ```
 
-`npm test` produces a deployment build, verifies password hashing behavior, checks the rendered application shell, and scans the browser bundle for server credential leakage.
+`npm test` requires PostgreSQL 16+ (`initdb` and `pg_ctl` on PATH). It creates and cleans up an isolated local database, tests migrations, restricted-role readiness, authentication and session persistence, produces a deployment build, and scans the browser bundle for server credential leakage. It does not use the production database.
 
 ## Production checklist
 
 1. Set `ARGUS_DEMO_MODE=false` or omit it.
 2. Store all environment values in the hosting provider's encrypted server secret store.
-3. Apply the PostgreSQL migration (or allow the safe first-request initializer to create the schema) and confirm database backups/retention.
+3. Confirm database backups/retention, apply reviewed migrations or the explicit existing-schema adoption, and verify read-only readiness with restricted runtime credentials.
 4. Serve ARGUS only over HTTPS.
 5. Use a long, unique root password and setup token; remove or rotate the setup token after initialization.
 6. Restrict deployment access at the network/provider layer where possible.

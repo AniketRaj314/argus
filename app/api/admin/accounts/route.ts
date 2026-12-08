@@ -1,4 +1,4 @@
-import { ensureSchema, getDb } from "../../../../db";
+import { assertDatabaseReady, getDb } from "../../../../db";
 import { assertCsrf, audit, requireRoot } from "../../../../lib/server/auth";
 import { randomId, randomToken } from "../../../../lib/server/crypto";
 import { hashAccountPassword } from "../../../../lib/server/passwords";
@@ -8,7 +8,7 @@ import { createAccountSchema, updateAccountSchema } from "../../../../lib/server
 export async function GET(request: Request) {
   try {
     await requireRoot(request);
-    await ensureSchema();
+    await assertDatabaseReady();
     const rows = await getDb().prepare(`SELECT a.id, a.email, a.display_name, a.role, a.status, a.created_at, a.last_login_at,
       a.credit_limit_cents,
       COUNT(aak.api_key_id) AS key_count

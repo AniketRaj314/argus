@@ -1,4 +1,4 @@
-import { ensureSchema, getDb, getRuntimeEnv } from "../../../db";
+import { assertDatabaseReady, getDb, getRuntimeEnv } from "../../../db";
 import { audit, createSession, isConfigured } from "../../../lib/server/auth";
 import { constantTimeEqual, randomId, sha256 } from "../../../lib/server/crypto";
 import { hashAccountPassword } from "../../../lib/server/passwords";
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     if (!expected) throw new ApiError(503, "Set ARGUS_SETUP_TOKEN on the server before first-time setup.", "SETUP_TOKEN_MISSING");
     const [actualHash, expectedHash] = await Promise.all([sha256(parsed.data.setupToken), sha256(expected)]);
     if (!constantTimeEqual(actualHash, expectedHash)) throw new ApiError(403, "The setup token is invalid.", "INVALID_SETUP_TOKEN");
-    await ensureSchema();
+    await assertDatabaseReady();
     const now = Math.floor(Date.now() / 1000);
     const accountId = randomId("acct");
     try {

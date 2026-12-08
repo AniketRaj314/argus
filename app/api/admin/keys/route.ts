@@ -1,4 +1,4 @@
-import { ensureSchema, getDb } from "../../../../db";
+import { assertDatabaseReady, getDb } from "../../../../db";
 import { assertCsrf, audit, requireRoot } from "../../../../lib/server/auth";
 import { randomId } from "../../../../lib/server/crypto";
 import { ApiError, assertJsonRequest, assertSameOrigin, jsonError, noStoreHeaders } from "../../../../lib/server/security";
@@ -6,7 +6,7 @@ import { createKeySchema } from "../../../../lib/server/validation";
 
 export async function GET(request: Request) {
   try {
-    await requireRoot(request); await ensureSchema();
+    await requireRoot(request); await assertDatabaseReady();
     const rows = await getDb().prepare(`SELECT k.id, k.key_id, k.label, k.project_id, k.status, k.created_at,
       STRING_AGG(a.display_name, ' • ' ORDER BY a.display_name) AS assigned_names, COUNT(aak.account_id) AS assignment_count
       FROM api_keys k

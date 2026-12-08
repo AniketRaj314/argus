@@ -1,4 +1,4 @@
-import { ensureSchema, getDb } from "../../../../../db";
+import { assertDatabaseReady, getDb } from "../../../../../db";
 import { assertCsrf, audit, requireRoot } from "../../../../../lib/server/auth";
 import { randomId } from "../../../../../lib/server/crypto";
 import { discoverOpenAIProjectKeys } from "../../../../../lib/server/openai-admin";
@@ -9,7 +9,7 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
     const root = await requireRoot(request);
     await assertCsrf(request, root);
-    await ensureSchema();
+    await assertDatabaseReady();
 
     const discovered = await discoverOpenAIProjectKeys();
     const existingRows = await getDb().prepare("SELECT key_id, status FROM api_keys").all<{

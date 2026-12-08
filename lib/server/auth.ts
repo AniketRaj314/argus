@@ -1,5 +1,5 @@
 import "server-only";
-import { ensureSchema, getDb, getRuntimeEnv, type AccountRow } from "../../db";
+import { assertDatabaseReady, getDb, getRuntimeEnv, type AccountRow } from "../../db";
 import { randomId, randomToken, sha256 } from "./crypto";
 import { ApiError, hashClientIp, parseCookies } from "./security";
 import { csrfTokenForPepper, selectCsrfToken } from "./session-tokens";
@@ -51,13 +51,13 @@ function safeAccount(row: AccountRow): SafeAccount {
 }
 
 export async function isConfigured(): Promise<boolean> {
-  await ensureSchema();
+  await assertDatabaseReady();
   const row = await getDb().prepare("SELECT COUNT(*) AS count FROM accounts WHERE role = 'root'").first<{ count: number }>();
   return Number(row?.count ?? 0) > 0;
 }
 
 export async function createSession(accountId: string, request: Request) {
-  await ensureSchema();
+  await assertDatabaseReady();
   const now = Math.floor(Date.now() / 1000);
   const token = randomToken();
   const csrfToken = await csrfTokenForSession(token);
@@ -79,7 +79,7 @@ export async function createSession(accountId: string, request: Request) {
 }
 
 export async function getSession(request: Request): Promise<AuthSession | null> {
-  await ensureSchema();
+  await assertDatabaseReady();
   const token = parseCookies(request).argus_session;
   if (!token) return null;
   const tokenHash = await sha256(token);
@@ -143,12 +143,12 @@ export async function getCsrfToken(request: Request): Promise<string | null> {
 export async function deleteSession(request: Request) {
   const token = parseCookies(request).argus_session;
   if (!token) return;
-  await ensureSchema();
+  await assertDatabaseReady();
   await getDb().prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256(token)).run();
 }
 
 export async function assertLoginAllowed(email: string, request: Request) {
-  await ensureSchema();
+  await assertDatabaseReady();
   const now = Math.floor(Date.now() / 1000);
   const candidates = await Promise.all(sessionPeppers().map(async (pepper) => {
     const ipHash = await hashClientIp(request, pepper);
@@ -196,7 +196,7 @@ export async function audit(
   actorAccountId: string | null,
   metadata: Record<string, unknown> = {},
 ) {
-  await ensureSchema();
+  await assertDatabaseReady();
   const sanitized = Object.fromEntries(Object.entries(metadata).filter(([key]) => !/password|token|secret/i.test(key)));
   await getDb().prepare(`INSERT INTO audit_events
     (id, actor_account_id, action, target_type, target_id, metadata_json, ip_hash, created_at)
@@ -205,7 +205,7 @@ export async function audit(
 }
 
 export async function getVisibleKeys(account: SafeAccount): Promise<Array<{ id: string; keyId: string; label: string; projectId: string | null; createdAt: number }>> {
-  await ensureSchema();
+  await assertDatabaseReady();
   const db = getDb();
   const result = account.role === "root"
     ? await db.prepare("SELECT id, key_id, label, project_id, created_at FROM api_keys WHERE status = 'active' ORDER BY label").all<{ id: string; key_id: string; label: string; project_id: string | null; created_at: number }>()

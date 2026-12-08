@@ -36,7 +36,9 @@ export default async function HealthPage() {
       <div className={styles.checks}>
         <StatusRow name="Application" detail="Web service and health checks" value={health.checks.application} />
         <StatusRow name="Database" detail="Secure persistence layer" value={health.checks.database} />
-        <StatusRow name="Usage source" detail="Server-side usage provider" value={health.checks.usageSource} neutral={health.checks.usageSource !== "openai"} />
+        <StatusRow name="Schema" detail="Required tables and database structure" value={health.checks.schema} neutral={health.checks.schema === "unknown"} />
+        <StatusRow name="Permissions" detail="Application access to its tables" value={health.checks.permissions} neutral={health.checks.permissions === "unknown"} />
+        <StatusRow name="Usage source" detail="Configured provider, not an upstream availability check" value={health.checks.usageSource} neutral />
       </div>
 
       <dl className={styles.meta}>
@@ -57,7 +59,7 @@ export default async function HealthPage() {
 }
 
 function StatusRow({ name, detail, value, neutral = false }: { name: string; detail: string; value: string; neutral?: boolean }) {
-  const good = ["operational", "connected", "openai"].includes(value);
+  const good = ["operational", "connected", "compatible", "sufficient"].includes(value);
   return <div className={styles.check}>
     <span className={good ? styles.goodDot : neutral ? styles.neutralDot : styles.badDot} />
     <div><strong>{name}</strong><small>{detail}</small></div>
