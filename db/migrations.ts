@@ -7,6 +7,16 @@ export class MigrationError extends Error {}
 type Migration = { tag: string; when: number; hash: string; sql: string };
 type Entry = { hash: string; created_at: string | number };
 
+async function assumeMigrationRole(tx: postgres.TransactionSql, role?: string) {
+  if (!role) return;
+  if (!/^[a-z_][a-z0-9_]{0,62}$/.test(role)) throw new MigrationError("Invalid migration role name.");
+  // Neon may ignore startup role parameters. Select and verify the owner inside
+  // each transaction so DDL cannot silently create administrator-owned objects.
+  await tx`SET LOCAL ROLE ${tx(role)}`;
+  const rows = await tx`SELECT current_user AS role`;
+  if (rows[0].role !== role) throw new MigrationError("Migration owner selection failed.");
+}
+
 export async function migrationFiles(): Promise<Migration[]> {
   const root = new URL("../drizzle/", import.meta.url);
   const journal = JSON.parse(await readFile(new URL("meta/_journal.json", root), "utf8"));
@@ -28,10 +38,11 @@ async function tableCount(tx: postgres.TransactionSql) {
   const rows = await tx`SELECT count(*)::integer AS count FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname=ANY(${tables})`;
   return Number(rows[0].count);
 }
-export async function migrationStatus(client: postgres.Sql) {
+export async function migrationStatus(client: postgres.Sql, role?: string) {
   const files = await migrationFiles();
   return client.begin("read only", async tx => {
     await tx.unsafe("SET LOCAL statement_timeout = '10s'");
+    await assumeMigrationRole(tx, role);
     const entries = await ledger(tx);
     validateHistory(files, entries);
     const contract = await inspectContract(tx);
@@ -39,11 +50,12 @@ export async function migrationStatus(client: postgres.Sql) {
   });
 }
 
-export async function runMigrations(client: postgres.Sql, mode: "migrate" | "adopt-existing") {
+export async function runMigrations(client: postgres.Sql, mode: "migrate" | "adopt-existing", role?: string) {
   const files = await migrationFiles();
   return client.begin(async tx => {
     await tx.unsafe("SET LOCAL lock_timeout = '5s'");
     await tx.unsafe("SET LOCAL statement_timeout = '30s'");
+    await assumeMigrationRole(tx, role);
     // One lock protects both ordinary migrations and explicit legacy adoption.
     await tx`SELECT pg_advisory_xact_lock(194712, 1)`;
     const entries = await ledger(tx);

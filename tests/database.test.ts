@@ -98,6 +98,25 @@ test("isolated PostgreSQL migrations, read-only health, restricted auth and sess
       await runMigrations(sql, "adopt-existing");
       assert.equal((await sql`SELECT count(*)::integer AS count FROM drizzle.argus_schema_adoptions`)[0].count, 1);
     });
+    await t.test("migration owner is selected transactionally and runtime cannot assume it", async () => {
+      await sql.unsafe("CREATE ROLE argus_test_schema_owner NOLOGIN");
+      await sql.unsafe("GRANT CREATE ON DATABASE postgres TO argus_test_schema_owner");
+      await sql.unsafe("GRANT USAGE,CREATE ON SCHEMA public TO argus_test_schema_owner");
+      await sql.unsafe("ALTER SCHEMA drizzle OWNER TO argus_test_schema_owner");
+      for (const table of ["accounts", "api_keys", "account_api_keys", "sessions", "rate_limits", "audit_events"]) {
+        await sql.unsafe(`ALTER TABLE public.${table} OWNER TO argus_test_schema_owner`);
+      }
+      for (const table of ["__drizzle_migrations", "argus_schema_adoptions"]) {
+        await sql.unsafe(`ALTER TABLE drizzle.${table} OWNER TO argus_test_schema_owner`);
+      }
+      assert.equal((await migrationStatus(sql, "argus_test_schema_owner")).applied, 4);
+      assert.deepEqual((await runMigrations(sql, "migrate", "argus_test_schema_owner")).recorded, []);
+      assert.equal((await sql`SELECT current_user AS role`)[0].role, "argus_test_owner");
+      await assert.rejects(migrationStatus(restricted, "argus_test_schema_owner"), { code: "42501" });
+      await assert.rejects(runMigrations(restricted, "migrate", "argus_test_schema_owner"), { code: "42501" });
+      await assert.rejects(migrationStatus(sql, "invalid;role"), /Invalid migration role/);
+      assert.equal((await probeDatabase(runtimeUrl)).ready, true);
+    });
     await t.test("schema, permissions and connection failures are distinct", async () => {
       await sql.unsafe("REVOKE INSERT ON sessions FROM argus_test_runtime");
       assert.equal((await probeDatabase(runtimeUrl)).permissions, "insufficient");

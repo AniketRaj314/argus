@@ -76,6 +76,7 @@ Account credit limits are one-time monitoring allocations denominated in USD and
 | `DATABASE_URL` | Production | Server-only pooled PostgreSQL connection string. |
 | `DATABASE_URL_UNPOOLED` | Optional | Direct connection for the restricted runtime role. Not a migration credential; the running app does not read it. |
 | `ARGUS_MIGRATION_DATABASE_URL` | Operator commands only | Separate direct migration login. Never configure it on web/MCP processes or in `.dev.vars`. |
+| `ARGUS_MIGRATION_ROLE` | Operator commands only | Required non-login schema owner, selected explicitly inside each migration transaction. Production uses `argus_schema_owner`. |
 | `ARGUS_APP_ORIGIN` | Production | Canonical browser-facing origin, such as `https://argus.example.com`. Required when deployed behind a reverse proxy. |
 | `OPENAI_ADMIN_KEY` | For live data | Server-only organization Admin key used for Usage and Costs requests. |
 | `ARGUS_SETUP_TOKEN` | First run | One-time value required to create the first root account. |
